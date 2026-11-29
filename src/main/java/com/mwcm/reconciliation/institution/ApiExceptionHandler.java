@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.mwcm.reconciliation.run.ReconciliationRunNotFoundException;
 import com.mwcm.reconciliation.source.DuplicateIntegrationSourceNameException;
 import com.mwcm.reconciliation.source.IntegrationSourceNotFoundException;
 import com.mwcm.reconciliation.transaction.IdempotencyKeyConflictException;
@@ -37,6 +38,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(IntegrationSourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleIntegrationSourceNotFound(
             IntegrationSourceNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(exception.getMessage()));
+    }
+
+    @ExceptionHandler(ReconciliationRunNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleReconciliationRunNotFound(
+            ReconciliationRunNotFoundException exception) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(exception.getMessage()));
     }
 

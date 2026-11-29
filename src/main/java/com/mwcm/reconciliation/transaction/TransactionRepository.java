@@ -1,5 +1,7 @@
 package com.mwcm.reconciliation.transaction;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,6 +13,17 @@ import org.springframework.data.repository.query.Param;
 
 public interface TransactionRepository extends JpaRepository<TransactionRecord, UUID> {
     Optional<TransactionRecord> findBySourceIdAndIdempotencyKey(UUID sourceId, String idempotencyKey);
+
+    @Query("""
+            SELECT t FROM TransactionRecord t
+            WHERE t.source.id = :sourceId
+              AND t.transactionTimestamp >= :periodStart
+              AND t.transactionTimestamp <= :periodEnd
+            """)
+    List<TransactionRecord> findForPeriod(
+            @Param("sourceId") UUID sourceId,
+            @Param("periodStart") Instant periodStart,
+            @Param("periodEnd") Instant periodEnd);
 
     // JPQL query names the TransactionRecord entity and its fields.
     // Hibernate writes the SELECT for the transactions table. Null parameters skip
