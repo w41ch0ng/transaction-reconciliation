@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.mwcm.reconciliation.exception.ExceptionService;
 import com.mwcm.reconciliation.institution.Institution;
 import com.mwcm.reconciliation.institution.InstitutionNotFoundException;
 import com.mwcm.reconciliation.institution.InstitutionRepository;
@@ -25,6 +26,7 @@ public class ReconciliationService {
     private final IntegrationSourceRepository sources;
     private final TransactionRepository transactions;
     private final ReconciliationMatcher matcher;
+    private final ExceptionService exceptions;
 
     public ReconciliationService(
             ReconciliationRunRepository runs,
@@ -32,13 +34,15 @@ public class ReconciliationService {
             InstitutionRepository institutions,
             IntegrationSourceRepository sources,
             TransactionRepository transactions,
-            ReconciliationMatcher matcher) {
+            ReconciliationMatcher matcher,
+            ExceptionService exceptions) {
         this.runs = runs;
         this.results = results;
         this.institutions = institutions;
         this.sources = sources;
         this.transactions = transactions;
         this.matcher = matcher;
+        this.exceptions = exceptions;
     }
 
     public ReconciliationRunResponse create(UUID institutionId, CreateReconciliationRunRequest request) {
@@ -72,6 +76,7 @@ public class ReconciliationService {
         for (ReconciliationResultDraft draft : drafts) {
             stored.add(results.save(new ReconciliationResult(saved, draft)));
         }
+        exceptions.openFor(saved, stored);
         return toResponse(saved, stored);
     }
 

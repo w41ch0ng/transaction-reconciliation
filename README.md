@@ -60,9 +60,9 @@ Run the tests with the same containers already up:
 - Publish each accepted transaction to Kafka. The consumer loads that transaction and moves its processing status from `PENDING` to `PROCESSED`. A stored transaction whose send does not succeed is published from an outbox.
 - Retry processing that fails. When the attempts are used up, the transaction is stored as `FAILED` and its id is published to a dead-letter topic.
 - Compare an institution's internal ledger with its payment processor over a period. The run stores the outcome of each comparison.
+- Open an exception for each discrepancy, and keep a history of status changes.
 
 ## Still to come
 
-- Open an exception for a discrepancy, and keep a history of status changes.
 - Authenticate each integration source with an API key.
 - Run the tests in GitHub Actions.

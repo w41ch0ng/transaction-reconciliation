@@ -74,6 +74,10 @@ public class ReconciliationResult {
         return id;
     }
 
+    public ReconciliationRun getRun() {
+        return run;
+    }
+
     public ReconciliationOutcome getOutcome() {
         return outcome;
     }
