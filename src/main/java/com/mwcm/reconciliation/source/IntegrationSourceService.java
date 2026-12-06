@@ -34,7 +34,7 @@ public class IntegrationSourceService {
 
         IntegrationSource saved = repository.save(
                 new IntegrationSource(request.name(), request.sourceType(), institution));
-        return toResponse(saved);
+        return toResponse(saved, saved.getIssuedApiKey());
     }
 
     public List<IntegrationSourceResponse> listByInstitution(UUID institutionId) {
@@ -55,6 +55,10 @@ public class IntegrationSourceService {
     }
 
     private IntegrationSourceResponse toResponse(IntegrationSource source) {
+        return toResponse(source, null);
+    }
+
+    private IntegrationSourceResponse toResponse(IntegrationSource source, String apiKey) {
         return new IntegrationSourceResponse(
                 source.getId(),
                 source.getInstitution().getId(),
@@ -62,6 +66,7 @@ public class IntegrationSourceService {
                 source.getSourceType(),
                 source.isActive(),
                 source.getCreatedAt(),
-                source.getUpdatedAt());
+                source.getUpdatedAt(),
+                apiKey);
     }
 }

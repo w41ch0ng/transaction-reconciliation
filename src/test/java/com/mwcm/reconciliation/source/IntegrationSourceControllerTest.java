@@ -1,6 +1,7 @@
 package com.mwcm.reconciliation.source;
 
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -39,7 +40,8 @@ class IntegrationSourceControllerTest {
             .andExpect(jsonPath("$.sourceType").value("INTERNAL_LEDGER"))
             .andExpect(jsonPath("$.institutionId").value(institutionId))
             .andExpect(jsonPath("$.active").value(true))
-            .andExpect(jsonPath("$.id").isNotEmpty());
+            .andExpect(jsonPath("$.id").isNotEmpty())
+            .andExpect(jsonPath("$.apiKey").isNotEmpty());
     }
 
     @Test
@@ -88,7 +90,8 @@ class IntegrationSourceControllerTest {
         mockMvc.perform(get("/api/v1/sources/" + sourceId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(sourceId))
-            .andExpect(jsonPath("$.name").value("Core ledger"));
+            .andExpect(jsonPath("$.name").value("Core ledger"))
+            .andExpect(jsonPath("$.apiKey").value(nullValue()));
     }
 
     @Test

@@ -40,10 +40,14 @@ public class IntegrationSource {
     private SourceType sourceType;
     @Column(name = "active", nullable = false)
     private boolean active;
+    @Column(name = "api_key_hash", length = 64, nullable = false)
+    private String apiKeyHash;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    private transient String issuedApiKey;
 
     // empty constructor for hibernate
     protected IntegrationSource() {}
@@ -69,6 +73,8 @@ public class IntegrationSource {
         }
 
         this.active = true;
+        this.issuedApiKey = ApiKeys.generate();
+        this.apiKeyHash = ApiKeys.hash(this.issuedApiKey);
 
         Instant now = Instant.now();
         this.createdAt = now;
@@ -93,6 +99,14 @@ public class IntegrationSource {
 
     public boolean isActive() {
         return active;
+    }
+
+    public String getIssuedApiKey() {
+        return issuedApiKey;
+    }
+
+    public boolean matchesApiKey(String apiKey) {
+        return ApiKeys.matches(apiKey, apiKeyHash);
     }
 
     public Instant getCreatedAt() {

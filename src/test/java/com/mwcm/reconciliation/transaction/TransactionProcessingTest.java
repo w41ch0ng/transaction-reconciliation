@@ -12,7 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,6 +33,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -49,6 +52,7 @@ class TransactionProcessingTest {
             """;
 
     private final MockMvc mockMvc;
+    private final Map<String, String> apiKeys = new HashMap<>();
 
     @MockitoSpyBean
     private TransactionService transactions;
@@ -84,10 +88,7 @@ class TransactionProcessingTest {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String sourceId = createSource("PROC-" + suffix, "Core ledger");
 
-        String created = mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "process-" + suffix)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        String created = postTransaction(sourceId, "process-" + suffix)
             .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.status").value("PENDING"))
             .andReturn()
@@ -95,10 +96,7 @@ class TransactionProcessingTest {
             .getContentAsString();
         String transactionId = JsonPath.read(created, "$.id");
 
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "process-" + suffix)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        postTransaction(sourceId, "process-" + suffix)
             .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.id").value(transactionId));
 
@@ -149,10 +147,7 @@ class TransactionProcessingTest {
     private String submit(String prefix) throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String sourceId = createSource(prefix + "-" + suffix, "Core ledger");
-        String created = mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", prefix.toLowerCase() + "-" + suffix)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        String created = postTransaction(sourceId, prefix.toLowerCase() + "-" + suffix)
             .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.status").value("PENDING"))
             .andReturn()
@@ -227,6 +222,16 @@ class TransactionProcessingTest {
             .andReturn()
             .getResponse()
             .getContentAsString();
-        return JsonPath.read(sourceResponse, "$.id");
+        String sourceId = JsonPath.read(sourceResponse, "$.id");
+        apiKeys.put(sourceId, JsonPath.read(sourceResponse, "$.apiKey"));
+        return sourceId;
+    }
+
+    private ResultActions postTransaction(String sourceId, String idempotencyKey) throws Exception {
+        return mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
+                .header("X-Api-Key", apiKeys.get(sourceId))
+                .header("Idempotency-Key", idempotencyKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(TRANSACTION_JSON));
     }
 }

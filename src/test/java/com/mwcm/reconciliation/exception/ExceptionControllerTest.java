@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +28,7 @@ class ExceptionControllerTest {
     private static final String INSIDE = "2026-11-13T10:30:00Z";
 
     private final MockMvc mockMvc;
+    private final Map<String, String> apiKeys = new HashMap<>();
 
     @Autowired
     ExceptionControllerTest(MockMvc mockMvc) {
@@ -244,6 +248,7 @@ class ExceptionControllerTest {
 
     private void postTransaction(String sourceId, String idempotencyKey, String body) throws Exception {
         mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
+                .header("X-Api-Key", apiKeys.get(sourceId))
                 .header("Idempotency-Key", idempotencyKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
@@ -269,6 +274,8 @@ class ExceptionControllerTest {
             .andReturn()
             .getResponse()
             .getContentAsString();
-        return JsonPath.read(response, "$.id");
+        String sourceId = JsonPath.read(response, "$.id");
+        apiKeys.put(sourceId, JsonPath.read(response, "$.apiKey"));
+        return sourceId;
     }
 }

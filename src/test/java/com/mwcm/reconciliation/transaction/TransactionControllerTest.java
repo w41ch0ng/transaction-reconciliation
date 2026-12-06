@@ -6,12 +6,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jayway.jsonpath.JsonPath;
@@ -33,6 +37,7 @@ class TransactionControllerTest {
             """;
 
     private final MockMvc mockMvc;
+    private final Map<String, String> apiKeys = new HashMap<>();
 
     @Autowired
     TransactionControllerTest(MockMvc mockMvc) {
@@ -43,10 +48,7 @@ class TransactionControllerTest {
     void createReturnsAcceptedTransaction() throws Exception {
         String sourceId = createSource("CTRL-TX-CREATE", "Core ledger");
 
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "create-1042")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        submit(sourceId, "create-1042", TRANSACTION_JSON)
             .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.idempotencyKey").value("create-1042"))
             .andExpect(jsonPath("$.externalReference").value("TXN-1042"))
@@ -75,10 +77,7 @@ class TransactionControllerTest {
                 }
                 """;
 
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "norm-settled")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body))
+        submit(sourceId, "norm-settled", body)
             .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.transactionType").value("PAYMENT"))
             .andExpect(jsonPath("$.currency").value("GBP"))
@@ -92,20 +91,18 @@ class TransactionControllerTest {
         String sourceId = createSource("CTRL-TX-BAD", "Core ledger");
         String body = TRANSACTION_JSON.replace("PAYMENT", "WIRE");
 
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "bad-wire")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body))
+        submit(sourceId, "bad-wire", body)
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value("unrecognised transaction type: WIRE"));
     }
 
     @Test
     void missingSourceReturnsNotFound() throws Exception {
-        mockMvc.perform(post("/api/v1/sources/00000000-0000-0000-0000-000000000000/transactions")
-                .header("Idempotency-Key", "missing-source")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        submitWithKey(
+                "00000000-0000-0000-0000-000000000000",
+                "missing-source",
+                "missing-source-key",
+                TRANSACTION_JSON)
             .andExpect(status().isNotFound());
     }
 
@@ -114,10 +111,7 @@ class TransactionControllerTest {
         String sourceId = createSource("CTRL-TX-BLANK", "Core ledger");
         String body = TRANSACTION_JSON.replace("TXN-1042", "");
 
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "blank-ref")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body))
+        submit(sourceId, "blank-ref", body)
             .andExpect(status().isBadRequest());
     }
 
@@ -126,20 +120,14 @@ class TransactionControllerTest {
         String sourceId = createSource("CTRL-TX-AMOUNT", "Core ledger");
         String body = TRANSACTION_JSON.replace("25000", "0");
 
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "bad-amount")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body))
+        submit(sourceId, "bad-amount", body)
             .andExpect(status().isBadRequest());
     }
 
     @Test
     void getByIdReturnsCreatedTransaction() throws Exception {
         String sourceId = createSource("CTRL-TX-GET", "Core ledger");
-        String response = mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "get-1042")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        String response = submit(sourceId, "get-1042", TRANSACTION_JSON)
             .andExpect(status().isAccepted())
             .andReturn()
             .getResponse()
@@ -161,15 +149,9 @@ class TransactionControllerTest {
     @Test
     void listFiltersByExternalReference() throws Exception {
         String sourceId = createSource("CTRL-TX-LIST", "Core ledger");
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "list-1042")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        submit(sourceId, "list-1042", TRANSACTION_JSON)
             .andExpect(status().isAccepted());
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "list-other")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON.replace("TXN-1042", "TXN-OTHER")))
+        submit(sourceId, "list-other", TRANSACTION_JSON.replace("TXN-1042", "TXN-OTHER"))
             .andExpect(status().isAccepted());
 
         mockMvc.perform(get("/api/v1/transactions")
@@ -183,15 +165,9 @@ class TransactionControllerTest {
     @Test
     void listHonoursPageSize() throws Exception {
         String sourceId = createSource("CTRL-TX-PAGE", "Core ledger");
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "page-1042")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        submit(sourceId, "page-1042", TRANSACTION_JSON)
             .andExpect(status().isAccepted());
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "page-1043")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON.replace("TXN-1042", "TXN-1043")))
+        submit(sourceId, "page-1043", TRANSACTION_JSON.replace("TXN-1042", "TXN-1043"))
             .andExpect(status().isAccepted());
 
         mockMvc.perform(get("/api/v1/transactions")
@@ -206,20 +182,14 @@ class TransactionControllerTest {
     void repeatedSubmissionReturnsTheOriginalTransaction() throws Exception {
         String sourceId = createSource("CTRL-TX-REPLAY", "Core ledger");
 
-        String first = mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "replay-1")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        String first = submit(sourceId, "replay-1", TRANSACTION_JSON)
             .andExpect(status().isAccepted())
             .andReturn()
             .getResponse()
             .getContentAsString();
         String transactionId = JsonPath.read(first, "$.id");
 
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "replay-1")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        submit(sourceId, "replay-1", TRANSACTION_JSON)
             .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.id").value(transactionId));
 
@@ -231,16 +201,10 @@ class TransactionControllerTest {
     @Test
     void sameKeyWithDifferentAmountReturnsConflict() throws Exception {
         String sourceId = createSource("CTRL-TX-CONFLICT", "Core ledger");
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "conflict-1")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        submit(sourceId, "conflict-1", TRANSACTION_JSON)
             .andExpect(status().isAccepted());
 
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .header("Idempotency-Key", "conflict-1")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON.replace("25000", "26000")))
+        submit(sourceId, "conflict-1", TRANSACTION_JSON.replace("25000", "26000"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.message").value("idempotency key already used with a different request"));
     }
@@ -250,18 +214,12 @@ class TransactionControllerTest {
         String firstSource = createSource("CTRL-TX-KEY-A", "Core ledger");
         String secondSource = createSource("CTRL-TX-KEY-B", "Card processor");
 
-        String first = mockMvc.perform(post("/api/v1/sources/" + firstSource + "/transactions")
-                .header("Idempotency-Key", "shared-key")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        String first = submit(firstSource, "shared-key", TRANSACTION_JSON)
             .andExpect(status().isAccepted())
             .andReturn()
             .getResponse()
             .getContentAsString();
-        String second = mockMvc.perform(post("/api/v1/sources/" + secondSource + "/transactions")
-                .header("Idempotency-Key", "shared-key")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        String second = submit(secondSource, "shared-key", TRANSACTION_JSON)
             .andExpect(status().isAccepted())
             .andReturn()
             .getResponse()
@@ -276,10 +234,57 @@ class TransactionControllerTest {
     void missingIdempotencyKeyReturnsBadRequest() throws Exception {
         String sourceId = createSource("CTRL-TX-NO-KEY", "Core ledger");
 
-        mockMvc.perform(post("/api/v1/sources/" + sourceId + "/transactions")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(TRANSACTION_JSON))
+        submit(sourceId, null, TRANSACTION_JSON)
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void missingApiKeyReturnsUnauthorized() throws Exception {
+        String sourceId = createSource("CTRL-TX-API", "Core ledger");
+
+        submitWithKey(sourceId, "missing-api-key", null, TRANSACTION_JSON)
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("api key is required"));
+    }
+
+    @Test
+    void wrongApiKeyReturnsUnauthorized() throws Exception {
+        String sourceId = createSource("CTRL-TX-API-BAD", "Core ledger");
+
+        submitWithKey(sourceId, "wrong-api-key-tx", "wrong-api-key", TRANSACTION_JSON)
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("api key is not valid for this source"));
+    }
+
+    @Test
+    void apiKeyFromAnotherSourceReturnsUnauthorized() throws Exception {
+        String firstSource = createSource("CTRL-TX-API-A", "Core ledger");
+        String secondSource = createSource("CTRL-TX-API-B", "Card processor");
+
+        submitWithKey(secondSource, "other-source-key", apiKeys.get(firstSource), TRANSACTION_JSON)
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("api key is not valid for this source"));
+    }
+
+    private ResultActions submit(String sourceId, String idempotencyKey, String body) throws Exception {
+        return submitWithKey(sourceId, idempotencyKey, apiKeys.get(sourceId), body);
+    }
+
+    private ResultActions submitWithKey(
+            String sourceId,
+            String idempotencyKey,
+            String apiKey,
+            String body) throws Exception {
+        var request = post("/api/v1/sources/" + sourceId + "/transactions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+        if (apiKey != null) {
+            request = request.header("X-Api-Key", apiKey);
+        }
+        if (idempotencyKey != null) {
+            request = request.header("Idempotency-Key", idempotencyKey);
+        }
+        return mockMvc.perform(request);
     }
 
     private String createSource(String institutionCode, String sourceName) throws Exception {
@@ -299,6 +304,8 @@ class TransactionControllerTest {
             .andReturn()
             .getResponse()
             .getContentAsString();
-        return JsonPath.read(sourceResponse, "$.id");
+        String sourceId = JsonPath.read(sourceResponse, "$.id");
+        apiKeys.put(sourceId, JsonPath.read(sourceResponse, "$.apiKey"));
+        return sourceId;
     }
 }
