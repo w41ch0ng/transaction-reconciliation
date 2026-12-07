@@ -44,11 +44,13 @@ The application listens on port 8080. It connects to PostgreSQL at `localhost:54
 
 On startup, Flyway applies any pending migrations. Redis needs to be running before a submission will succeed.
 
-Run the tests with the same containers already up:
+Run the tests with Docker running. The tests start PostgreSQL, Kafka, and Redis:
 
 ```powershell
 .\mvnw.cmd test
 ```
+
+GitHub Actions runs those tests on every push.
 
 ## What works now
 
@@ -61,7 +63,4 @@ Run the tests with the same containers already up:
 - Retry processing that fails. When the attempts are used up, the transaction is stored as `FAILED` and its id is published to a dead-letter topic.
 - Compare an institution's internal ledger with its payment processor over a period. The run stores the outcome of each comparison.
 - Open an exception for each discrepancy, and keep a history of status changes.
-
-## Still to come
-
 - Run the tests in GitHub Actions.
